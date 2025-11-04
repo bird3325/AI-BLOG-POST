@@ -10,6 +10,8 @@ interface AppContextType {
   error: string | null;
   apiKey: string | null;
   setApiKey: (key: string | null) => void;
+  validateApiKey: (key: string) => boolean;
+  clearApiKey: () => void;
   setFormData: React.Dispatch<React.SetStateAction<FormData>>;
   setGeneratedPost: React.Dispatch<React.SetStateAction<GeneratedPost | null>>;
   setLoadingMessage: React.Dispatch<React.SetStateAction<string | null>>;
@@ -68,27 +70,60 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [error, setError] = useState<string | null>(null);
   const [apiKey, setApiKeyState] = useState<string | null>(null);
 
+  // API 키 유효성 검증 함수
+  const validateApiKey = (key: string): boolean => {
+    if (!key || typeof key !== 'string') return false;
+    // Gemini API 키는 일반적으로 'AI'로 시작하고 39자리
+    return key.trim().length > 20 && key.includes('AI');
+  };
+
+  // 컴포넌트 마운트 시 저장된 API 키 불러오기
   useEffect(() => {
     try {
       const storedKey = localStorage.getItem('gemini-api-key');
-      if (storedKey) {
+      if (storedKey && validateApiKey(storedKey)) {
         setApiKeyState(storedKey);
+      } else if (storedKey) {
+        // 유효하지 않은 키가 저장되어 있다면 제거
+        localStorage.removeItem('gemini-api-key');
       }
     } catch (e) {
-      console.error("Could not access localStorage:", e);
+      console.error("localStorage에 접근할 수 없습니다:", e);
     }
   }, []);
 
+  // API 키 설정 함수 (유효성 검증 포함)
   const setApiKey = (key: string | null) => {
+    if (key === null) {
+      setApiKeyState(null);
+      try {
+        localStorage.removeItem('gemini-api-key');
+      } catch(e) {
+        console.error("localStorage에 접근할 수 없습니다:", e);
+      }
+      return;
+    }
+
+    if (!validateApiKey(key)) {
+      throw new Error("유효하지 않은 API 키 형식입니다. Gemini API 키를 확인해주세요.");
+    }
+
     setApiKeyState(key);
     try {
-      if (key) {
-        localStorage.setItem('gemini-api-key', key);
-      } else {
-        localStorage.removeItem('gemini-api-key');
-      }
+      localStorage.setItem('gemini-api-key', key);
     } catch(e) {
-      console.error("Could not access localStorage:", e);
+      console.error("localStorage에 접근할 수 없습니다:", e);
+      throw new Error("API 키 저장에 실패했습니다.");
+    }
+  };
+
+  // API 키 완전 삭제 함수
+  const clearApiKey = () => {
+    setApiKeyState(null);
+    try {
+      localStorage.removeItem('gemini-api-key');
+    } catch(e) {
+      console.error("localStorage에 접근할 수 없습니다:", e);
     }
   };
 
@@ -105,7 +140,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setLoadingMessage(null);
     setError(null);
   };
-  
+
   const value = {
     currentStep,
     formData,
@@ -115,6 +150,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     error,
     apiKey,
     setApiKey,
+    validateApiKey,
+    clearApiKey,
     setFormData,
     setGeneratedPost,
     setLoadingMessage,
@@ -131,7 +168,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 export const useAppContext = (): AppContextType => {
   const context = useContext(AppContext);
   if (context === undefined) {
-    throw new Error('useAppContext must be used within an AppProvider');
+    throw new Error('useAppContext는 AppProvider 내에서 사용되어야 합니다');
   }
   return context;
 };
